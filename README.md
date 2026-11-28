@@ -19,7 +19,9 @@ streamlit run app/app.py            # opens http://localhost:8501
 To enable the AI copilot, put your keys in `chergui-mvp\.env` (git ignores it) and pick an engine:
 
 ```
-LLM_PROVIDER=nvidia            # or: anthropic
+LLM_PROVIDER=groq              # or: nvidia, anthropic
+GROQ_API_KEY=gsk_...           # free key from console.groq.com
+GROQ_MODEL=openai/gpt-oss-120b
 ANTHROPIC_API_KEY=sk-ant-...   # Claude — needs credits at console.anthropic.com
 NVIDIA_API_KEY=nvapi-...       # free key from build.nvidia.com
 NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
@@ -84,30 +86,34 @@ Try asking the copilot: *"Pourquoi les ventes de yaourts baissent à Marrakech ?
 
 ## The AI copilot
 
-The copilot has two tools: `describe_tables` and a read-only `run_sql`. The model writes its own
-queries against the lake, reads the results and answers with numbers and recommendations, in the
-user's language. Every query it ran is shown under the
-answer.
+You can ask the copilot anything. For questions about Chergui, it uses two tools,
+`describe_tables` and a read-only `run_sql`: the model writes its own queries against the lake,
+reads the results and answers with numbers and recommendations. Every query it ran is shown under
+the answer. For general questions (writing, explanations, code, advice) it answers from its own
+knowledge, without SQL. It replies in the user's language: French, Darija, Arabic or English.
 
 Safeguards:
 - The DuckDB connection is opened read-only.
 - Only single `SELECT`/`WITH` statements are allowed.
 - Results are capped at 200 rows.
 
-### Two engines
+### Engines
 
 | `LLM_PROVIDER` | File | Model | Notes |
 |---|---|---|---|
 | `anthropic` | `chergui/assistant.py` | Claude Opus 5.5 | Best quality, especially on Darija and multi-step analysis. Paid API credits. |
-| `nvidia` | `chergui/assistant_nvidia.py` | `nvidia/nemotron-3-ultra-550b-a55b` (set `NVIDIA_MODEL`) | Free trial credits from build.nvidia.com, OpenAI-compatible API. Rate-limited, and the free queue can be slow; answers are less reliable than Claude's. |
+| `groq` | `chergui/assistant_openai.py` | `openai/gpt-oss-120b` (set `GROQ_MODEL`) | Free key from console.groq.com. Very fast. The free tier limits tokens per minute, so long analyses can hit "rate limit": wait a minute and retry. |
+| `nvidia` | `chergui/assistant_openai.py` | `nvidia/nemotron-3-ultra-550b-a55b` (set `NVIDIA_MODEL`) | Free trial credits from build.nvidia.com. Rate-limited, and the free queue can be slow. |
 
-Both engines use the same instructions and the same read-only SQL tools. Switching is one line in
-`.env`. The NVIDIA backend streams responses because, on this machine, long non-streamed requests
+All engines use the same instructions and the same read-only SQL tools. Groq and NVIDIA share
+one module because both APIs are OpenAI-compatible. Switching is one line in `.env` (or in the
+app's Secrets on Streamlit Cloud). Free models are less reliable than Claude: check their figures,
+especially totals and period comparisons. The OpenAI-compatible backend streams responses because, on this machine, long non-streamed requests
 crashed Python once DuckDB was loaded. NVIDIA also retires models from time to time (Llama 3.3 70B
 now returns HTTP 410). If that happens, pick another model from build.nvidia.com that supports tool
 calling and update `NVIDIA_MODEL`.
 
-Note: query results (customer names, amounts) are sent to the chosen provider (Anthropic or
+Note: query results (customer names, amounts) are sent to the chosen provider (Anthropic, Groq or
 NVIDIA). For real customer data, check this against Law 09-08 / CNDP requirements before production.
 
 ## Going from MVP to production

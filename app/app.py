@@ -31,7 +31,7 @@ def _load_env_file(path: Path) -> None:
 
 _load_env_file(PROJECT / ".env")
 import openai  # noqa: E402
-from chergui import assistant, assistant_nvidia  # noqa: E402
+from chergui import assistant, assistant_openai  # noqa: E402
 from chergui.config import WAREHOUSE, TODAY  # noqa: E402
 
 st.set_page_config(page_title="Chergui · Data Platform", page_icon="🥛", layout="wide")
@@ -174,7 +174,7 @@ def page_lake():
       gold [label="GOLD\\nKPI · Client 360 · Stock", fillcolor="#fbf1cf"];
       ml [label="Modèles\\nprévision demande · churn", fillcolor="#e3f1ea"];
       dec [label="Moteur de décisions", fillcolor="#e3f1ea"];
-      app [label="Tableaux de bord", fillcolor="#e9e7f8"]; ai [label="Copilot IA (Claude)", fillcolor="#e9e7f8"];
+      app [label="Tableaux de bord", fillcolor="#e9e7f8"]; ai [label="Copilot IA", fillcolor="#e9e7f8"];
       {erp xl pos csv oth} -> bronze -> silver -> gold -> ml -> dec -> app; gold -> app; gold -> ai; dec -> ai; }""")
     dq = q("SELECT * FROM silver.data_quality ORDER BY rows_received DESC")
     sysname = {"erp_parquet": "ERP (Parquet)", "excel": "Excel régional", "pos_json": "App POS (JSON)", "csv_fr": "CSV legacy"}
@@ -335,25 +335,27 @@ def page_customers():
 
 def page_copilot():
     st.title("Chergui Copilot")
-    st.caption("Posez une question sur l'activité : l'assistant interroge lui-même le data lake (SQL) et répond chiffres à "
-               "l'appui. Français, darija, arabe ou anglais.")
+    st.caption("Posez n'importe quelle question. Sur l'activité de Chergui, l'assistant interroge lui-même le data lake "
+               "(SQL) et répond chiffres à l'appui. Français, darija, arabe ou anglais.")
     provider = os.environ.get("LLM_PROVIDER", "anthropic").strip().lower()
-    backend = assistant_nvidia if provider == "nvidia" else assistant
-    online = backend.has_credentials()
-    if provider == "nvidia":
-        st.caption(f"Moteur : NVIDIA · `{assistant_nvidia.model_name()}`")
+    compat = provider in assistant_openai.PROVIDERS   # nvidia / groq: OpenAI-compatible APIs
+    if not compat:
+        provider = "anthropic"
+    online = assistant_openai.has_credentials(provider) if compat else assistant.has_credentials()
+    if compat:
+        st.caption(f"Moteur : {assistant_openai.label(provider)} · `{assistant_openai.model_name(provider)}`")
     else:
         st.caption(f"Moteur : Anthropic · `{assistant.MODEL}`")
     if st.session_state.get("provider") != provider:   # switching engine starts a fresh conversation
         st.session_state.provider = provider
         st.session_state.chat = []
-        st.session_state.api_messages = assistant_nvidia.new_history() if provider == "nvidia" else []
+        st.session_state.api_messages = assistant_openai.new_history() if compat else []
     examples = ["Pourquoi les ventes baissent à Marrakech ?", "Quels clients dois-je visiter en priorité cette semaine ?",
-                "Combien de lben faut-il prévoir à Casablanca pour les 2 prochaines semaines ?",
                 "Chno kayn f Agadir had chhar ? 3lach l'clients kaychkiw ?",
-                "Résume la situation de l'entreprise en 5 points pour le comité de direction."]
+                "Résume la situation de l'entreprise en 5 points pour le comité de direction.",
+                "Écris un message WhatsApp poli pour relancer un client qui paie en retard."]
     if not online:
-        key = "NVIDIA_API_KEY" if provider == "nvidia" else "ANTHROPIC_API_KEY"
+        key = assistant_openai.key_env(provider) if compat else "ANTHROPIC_API_KEY"
         st.warning(f"Mode hors ligne : `{key}` est vide. Ajoutez-la dans le fichier `.env` du projet puis relancez "
                    "l'application pour activer l'assistant IA. En attendant, essayez les questions préparées ci-dessous.")
         choice = st.radio("Questions préparées", list(assistant.PRESETS), index=None)
@@ -397,12 +399,15 @@ def page_copilot():
         start = len(msgs)
         msgs.append({"role": "user", "content": prompt})
         errors = (openai.AuthenticationError, openai.RateLimitError, openai.APIStatusError, openai.APIConnectionError) \
-            if provider == "nvidia" else \
+            if compat else \
             (assistant.anthropic.AuthenticationError, assistant.anthropic.RateLimitError,
              assistant.anthropic.APIStatusError, assistant.anthropic.APIConnectionError)
         auth_err, rate_err, status_err, conn_err = errors
         try:
-            answer, _ = backend.chat(msgs, on_tool=on_tool)
+            if compat:
+                answer, _ = assistant_openai.chat(msgs, provider, on_tool=on_tool)
+            else:
+                answer, _ = assistant.chat(msgs, on_tool=on_tool)
         except Exception as e:  # on any failure, drop this turn so the history stays valid
             del msgs[start:]
             if isinstance(e, auth_err):
