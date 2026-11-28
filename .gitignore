@@ -1,7 +1,8 @@
 .env
 .env.*
 lake/
-warehouse/
+warehouse/*
+!warehouse/chergui.duckdb
 __pycache__/
 *.pyc
 .claude/settings.local.json
