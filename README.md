@@ -21,7 +21,7 @@ To enable the AI copilot, put your keys in `chergui-mvp\.env` (git ignores it) a
 ```
 LLM_PROVIDER=groq              # or: nvidia, anthropic
 GROQ_API_KEY=gsk_...           # free key from console.groq.com
-GROQ_MODEL=openai/gpt-oss-120b
+GROQ_MODEL=qwen/qwen3.8-27b
 ANTHROPIC_API_KEY=sk-ant-...   # Claude — needs credits at console.anthropic.com
 NVIDIA_API_KEY=nvapi-...       # free key from build.nvidia.com
 NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
@@ -102,7 +102,7 @@ Safeguards:
 | `LLM_PROVIDER` | File | Model | Notes |
 |---|---|---|---|
 | `anthropic` | `chergui/assistant.py` | Claude Opus 5.5 | Best quality, especially on Darija and multi-step analysis. Paid API credits. |
-| `groq` | `chergui/assistant_openai.py` | `openai/gpt-oss-120b` (set `GROQ_MODEL`) | Free key from console.groq.com. Very fast. The free tier limits tokens per minute, so long analyses can hit "rate limit": wait a minute and retry. |
+| `groq` | `chergui/assistant_openai.py` | `qwen/qwen3.8-27b` (set `GROQ_MODEL`) | Free key from console.groq.com. The free tier allows about 7,000 tokens per minute, so the app waits and retries, and trims older query results: simple questions take seconds, multi-step analyses 1–5 minutes. In tests `openai/gpt-oss-120b` invented explanations, so Qwen is the default. |
 | `nvidia` | `chergui/assistant_openai.py` | `nvidia/nemotron-3-ultra-550b-a55b` (set `NVIDIA_MODEL`) | Free trial credits from build.nvidia.com. Rate-limited, and the free queue can be slow. |
 
 All engines use the same instructions and the same read-only SQL tools. Groq and NVIDIA share
